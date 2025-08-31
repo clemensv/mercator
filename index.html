@@ -3,11 +3,32 @@
 <head>
   <meta charset="utf-8" />
   <title>Mercator Map — Rotate Under Center</title>
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
   <style>
-    html, body { height: 100%; margin: 0; background: #0b1220; color: #e6eefc; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
-    #wrap { position: fixed; inset: 0; display: grid; grid-template-rows: 1fr; }
-    svg { width: 100%; height: 100%; display: block; }
+    html, body { 
+      height: 100vh; width: 100vw; margin: 0; padding: 0; 
+      background: #0b1220; color: #e6eefc; 
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      overflow: hidden; /* Prevent scrolling on mobile */
+      touch-action: manipulation; /* Allow only pan and zoom gestures, but prevent double-tap zoom */
+    }
+    #wrap { 
+      position: fixed; 
+      top: 0; left: 0; right: 0; bottom: 0; 
+      width: 100vw; height: 100vh;
+      display: flex; /* Use flexbox for better control */
+    }
+    svg { 
+      width: 100vw; height: 100vh; 
+      display: block; 
+      position: absolute;
+      top: 0; left: 0;
+      touch-action: none; /* Prevent default touch behaviors like scrolling and zooming */
+      user-select: none; /* Prevent text selection during drag */
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+    }
     .water { fill: #0f1a30; }
     .graticule { fill: none; stroke: #2c3f66; stroke-width: 0.75; stroke-opacity: 0.7; }
     .graticule10 { stroke: #3a5183; stroke-width: 1.25; stroke-opacity: 0.9; }
@@ -17,17 +38,82 @@
     .center-cross { stroke: #ff6b6b; stroke-width: 1.25; stroke-opacity: 0.9; }
     .center-dot { fill: #ff6b6b; }
     #hud {
-      position: fixed; top: 12px; left: 12px; padding: 8px 10px; background: rgba(8,12,24,0.7);
+      position: fixed; top: 12px; left: 12px; padding: 8px 10px 10px 10px; background: rgba(8,12,24,0.7);
       border: 1px solid #243656; border-radius: 6px; backdrop-filter: blur(4px); user-select: none;
-      display: grid; gap: 6px; font-size: 12px; line-height: 1.25;
+      display: grid; gap: 8px; font-size: 12px; line-height: 1.25;
+      touch-action: auto; /* Allow normal touch interactions within the HUD */
+      pointer-events: auto; /* Ensure HUD can be interacted with */
+      transition: transform 0.3s ease, opacity 0.3s ease;
+      max-width: 320px;
     }
-    #hud label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    #hud.collapsed {
+      transform: translateY(calc(-100% + 41px)); /* Increased to ensure button is fully visible above viewport edge */
+      opacity: 0.9;
+    }
+    #hud.collapsed:hover {
+      opacity: 1;
+    }
+    /* Mobile optimizations */
+    @media (max-width: 480px) {
+      #hud {
+        left: 8px;
+        top: 8px;
+        max-width: calc(100vw - 16px);
+        font-size: 11px;
+      }
+      #help {
+        display: none; /* Hide help text on small screens when expanded */
+      }
+      #hud.collapsed #help {
+        display: none; /* Keep hidden when collapsed */
+      }
+    }
+    #hud-toggle {
+      position: relative; /* Changed from absolute to relative for proper margin behavior */
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(8,12,24,0.95);
+      border: 1px solid #243656;
+      border-top: 1px solid #243656; /* Add top border to separate from content */
+      color: #aac4ff;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 14px;
+      border-radius: 0 0 6px 6px;
+      min-height: 40px; /* Slightly smaller but still touch-friendly */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.2s ease, color 0.2s ease;
+      z-index: 101; /* Above HUD content */
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+      min-width: 70px;
+      margin-top: 0px; /* No additional margin - relying on natural spacing to get 8px separation */
+    }
+    #hud-toggle:hover {
+      background: rgba(8,12,24,1);
+      color: #fff;
+    }
+    #hud-toggle:active {
+      transform: translateX(-50%) scale(0.95);
+    }
+    #hud label { 
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+      min-height: 44px; /* Make labels more touch-friendly */
+      padding: 4px 0; /* Add some padding for easier touching */
+    }
     #hud input[type="checkbox"] { transform: translateY(0.5px); }
     #coords { font-variant-numeric: tabular-nums; }
     #help { color: #aac4ff; opacity: 0.9; }
-    #toolbar { display: grid; gap: 6px; }
+    #toolbar { display: grid; gap: 2px; } /* Reduce gap between checkboxes */
     #toolbar button {
-      appearance: none; border: 1px solid #243656; background: #0f1a30; color: #e6eefc; padding: 6px 8px; border-radius: 4px; cursor: pointer;
+      appearance: none; border: 1px solid #243656; background: rgba(15,26,48,0.8); color: #d0ddf0; 
+      padding: 6px 10px; border-radius: 4px; cursor: pointer;
+      min-height: 36px; /* Make reset button smaller and less dominant */
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; /* Smaller font for less prominence */
+      margin-top: 4px; /* Add some separation above the reset button */
     }
     #toolbar button:active { transform: translateY(1px); }
     a { color: #9cc3ff; text-decoration: none; }
@@ -50,6 +136,7 @@
       </label>
       <button id="btnReset" title="Reset to λ=0°, φ=0°">Reset center</button>
     </div>
+    <button id="hud-toggle" title="Hide controls">▲</button>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
@@ -77,6 +164,8 @@
       const chkTissot = document.getElementById("chkTissot");
       const chkGrid10 = document.getElementById("chkGrid10");
       const btnReset = document.getElementById("btnReset");
+      const hudToggle = document.getElementById("hud-toggle");
+      const hud = document.getElementById("hud");
 
       // Mercator with fixed screen translation; we rotate the globe underneath the fixed center.
       const projection = d3.geoMercator().center([0, 0]);
@@ -103,7 +192,9 @@
 
       function resize() {
         const { width, height } = svg.node().getBoundingClientRect();
-        const scale = width / (2 * Math.PI);
+        // Use the larger dimension to ensure map fills entire viewport in both orientations
+        // For Mercator, we want to fill the height completely and let width extend beyond viewport if needed
+        const scale = Math.max(width / (2 * Math.PI), height / Math.PI);
         projection
           .scale(scale)
           .translate([width / 2, height / 2])
@@ -174,8 +265,9 @@
         renderTissot();
       }
 
-      // Interaction: drag (rotate sphere)
+      // Interaction: drag (rotate sphere) - enhanced for touch
       svg.on("pointerdown", (event) => {
+        event.preventDefault(); // Prevent default touch behaviors
         dragging = true;
         lastX = event.clientX;
         lastY = event.clientY;
@@ -184,6 +276,8 @@
 
       svg.on("pointermove", (event) => {
         if (!dragging) return;
+        event.preventDefault(); // Prevent scrolling and other touch behaviors
+        
         const { width, height } = svg.node().getBoundingClientRect();
 
         const dx = event.clientX - lastX;
@@ -208,7 +302,11 @@
         dragging = false;
         try { svg.node().releasePointerCapture(event.pointerId); } catch { /* no-op */ }
       });
-      svg.on("pointercancel", () => { dragging = false; });
+      
+      svg.on("pointercancel", (event) => { 
+        dragging = false; 
+        try { svg.node().releasePointerCapture(event.pointerId); } catch { /* no-op */ }
+      });
 
       // Wheel/trackpad rotation
       svg.on("wheel", (event) => {
@@ -241,6 +339,19 @@
       chkTissot.addEventListener("change", render);
       chkGrid10.addEventListener("change", render);
       btnReset.addEventListener("click", () => { centerLon = 0; centerLat = 0; setRotationFromCenter(); resize(); });
+      
+      // HUD toggle functionality
+      hudToggle.addEventListener("click", (e) => {
+        e.stopPropagation(); // Prevent event bubbling
+        hud.classList.toggle("collapsed");
+        if (hud.classList.contains("collapsed")) {
+          hudToggle.textContent = "▼";
+          hudToggle.title = "Show controls";
+        } else {
+          hudToggle.textContent = "▲";
+          hudToggle.title = "Hide controls";
+        }
+      });
 
       // Data: countries & borders
       let worldData = null;
