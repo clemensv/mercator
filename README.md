@@ -10,7 +10,7 @@ An interactive Mercator projection world map that allows you to rotate the globe
 - Responsive design
 
 ## Live Demo
-Visit the live demo at: https://yourusername.github.io/mercator
+Visit the live demo at: https://clemensv.github.io/mercator
 
 ## Usage
 - **Drag**: Rotate the sphere under the crosshair
